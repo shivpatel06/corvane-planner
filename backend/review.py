@@ -71,6 +71,12 @@ def state():
         db,
     ):
         db.execute("CREATE TABLE IF NOT EXISTS events (payload TEXT NOT NULL)")
+        db.execute("""CREATE TABLE IF NOT EXISTS plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            inputs TEXT NOT NULL, result TEXT NOT NULL, decisions TEXT NOT NULL,
+            active INTEGER NOT NULL, parent INTEGER
+        )""")
         db.execute("BEGIN IMMEDIATE")
         yield db
 
@@ -136,6 +142,17 @@ def apply(d, e):
     k, v, t = e["kind"], e.get("value"), e.get("target")
     if k == "order":
         next(o for o in d["orders"] if str(o["id"]) == t).update(v)
+    elif k == "cancel":
+        order = next(o for o in d["orders"] if str(o["id"]) == t)
+        d["orders"].remove(order)
+        d.setdefault("cancelled", []).append(order)
+    elif k == "reopen":
+        order = next(o for o in d["cancelled"] if str(o["id"]) == t)
+        d["cancelled"].remove(order)
+        if not d["cancelled"]:
+            del d["cancelled"]
+        d["orders"].append(order)
+        d["orders"].sort(key=lambda o: (o["deadline"], o["id"]))
     elif k == "machine":
         d["machines"][t].update(v)
     elif k == "stock":
@@ -197,15 +214,65 @@ def snapshot(db):
     return d
 
 
-def review(db, sid, decision):
-    d = snapshot(db)
+def pending_item(d, sid):
     item = next((s for s in d["suggestions"] if s["id"] == sid), None)
     if not item or item["status"] != "pending":
         raise ValueError("Already reviewed or unavailable")
-    s = Suggestion(**{k: item[k] for k in Suggestion.model_fields})
+    return Suggestion(**{k: item[k] for k in Suggestion.model_fields})
+
+
+def review(db, sid, decision):
+    d = snapshot(db)
+    if decision == "revisit":
+        # Earlier demos stored dismissals as rejected. Never reopen an applied change.
+        item = next((x for x in d["suggestions"] if x["id"] == sid), None)
+        if (
+            not item
+            or item["kind"] not in ("request", "clarify", "info")
+            or item["status"] not in ("dismissed", "rejected")
+        ):
+            raise ValueError("Only dismissed messages can be revisited")
+        save(db, {"kind": "revisit", "source": sid, "status": "pending"})
+        return
+    s = pending_item(d, sid)
+    if s.kind == "info":
+        allowed = ("reviewed",)
+    elif s.kind in ("request", "clarify"):
+        allowed = ("dismissed",)
+    else:
+        allowed = ("approved", "rejected")
+    if decision not in allowed:
+        raise ValueError("Choose a valid action for this message")
     change = {"kind": "dismiss"}
     if decision == "approved":
         change = proposal(d, s)
         if not change:
             raise ValueError("Requires clarification or a manual edit")
     save(db, dict(**change, source=sid, status=decision, evidence=s.model_dump()))
+
+
+# Manual follow-ups for this export. Keep routing metadata outside saved schedules.
+FOLLOW_UPS = {
+    9143: {"action": "edit", "orders": [4110], "due": "2027-01-12"},
+    9141: {"action": "select", "orders": [4131, 4143], "due": "2027-01-14"},
+    9140: {"action": "verify", "orders": [4137]},
+    9134: {"action": "hours", "day": 4, "close": 1080},
+}
+
+
+def save_edit(db, event, sid=None):
+    """Record the manual edit and its source in one transaction."""
+    if sid is not None:
+        item = pending_item(snapshot(db), sid)
+        route = FOLLOW_UPS.get(sid)
+        if not route:
+            raise ValueError("No manual action for this message")
+        if event["kind"] == "hours":
+            if route["action"] != "hours":
+                raise ValueError("Not an hours request")
+        elif int(event["target"]) not in route.get("orders", []):
+            raise ValueError("Order does not match this request")
+        elif (event["kind"] == "cancel") != (route["action"] == "verify"):
+            raise ValueError("Invalid order action")
+        event.update(source=sid, status="reviewed", evidence=item.model_dump())
+    save(db, event)

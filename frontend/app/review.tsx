@@ -15,10 +15,12 @@ import {
 } from "lucide-react";
 import {
   Data,
+  Workspace,
   Order,
   Suggestion,
   Write,
   actionable,
+  reviewStatus,
   date,
   priority,
   quantity,
@@ -62,8 +64,10 @@ export function Inbox({
   toggle,
   id,
   select,
+  follow,
 }: {
-  data: Data;
+  follow: (s: Suggestion, order?: Order) => void;
+  data: Workspace;
   write: Write;
   open: boolean;
   toggle: () => void;
@@ -71,15 +75,24 @@ export function Inbox({
   select: (id?: number) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  const [choosing, choose] = useState<number>();
   const items = data.suggestions;
   const pending = items.filter((s) => s.status === "pending" && actionable(s));
-  const s = items.find((x) => x.id === id) ?? pending[0] ?? items[0];
+  const s =
+    items.find((x) => x.id === id) ??
+    pending[0] ??
+    items.find((x) => x.status === "pending") ??
+    items[0];
   const order = data.orders.find((o) => String(o.id) === s.target);
   useEffect(() => {
     const box = list.current;
     const button = box?.querySelector<HTMLButtonElement>(".selected");
     if (box && button) box.scrollTop = Math.max(0, button.offsetTop - 80);
   }, [s.id, open]);
+  const route = data.followUps[s.id];
+  const followCount = items.filter(
+    (x) => x.status === "pending" && data.followUps[x.id],
+  ).length;
   const active = s.status === "pending";
   return (
     <section className="panel">
@@ -93,6 +106,11 @@ export function Inbox({
                 ? pending.length + " pending review"
                 : "No pending changes"}
             </span>
+            {followCount > 0 && (
+              <span className="tag NORMAL ml-2">
+                {followCount} for follow-up
+              </span>
+            )}
           </h2>
           <p>Only approved changes update the plan.</p>
         </div>
@@ -114,14 +132,17 @@ export function Inbox({
                 <button
                   key={item.id}
                   className={s.id === item.id ? "selected" : ""}
-                  onClick={() => select(item.id)}
+                  onClick={() => {
+                    choose(undefined);
+                    select(item.id);
+                  }}
                 >
                   <Icon />
                   <span>
                     <strong>{item.title}</strong>
                     <small>
                       {item.status !== "pending"
-                        ? item.status
+                        ? reviewStatus(item)
                         : item.messages.at(-1)?.sender}
                     </small>
                   </span>
@@ -162,36 +183,103 @@ export function Inbox({
                 </blockquote>
               ))}
             </details>
-            <div className="actions">
+            <div className={"actions" + (route ? " followActions" : "")}>
               {active ? (
                 <>
-                  <button
-                    onClick={() => write("suggestions/" + s.id + "/rejected")}
-                  >
-                    {actionable(s) ? "Reject" : "Dismiss"}
-                  </button>
                   {actionable(s) ? (
+                    <>
+                      <button
+                        onClick={() =>
+                          write("suggestions/" + s.id + "/rejected")
+                        }
+                      >
+                        Reject
+                      </button>
+                      <button
+                        disabled={!!s.error}
+                        className="primary"
+                        onClick={() =>
+                          write("suggestions/" + s.id + "/approved")
+                        }
+                      >
+                        Approve change
+                      </button>
+                    </>
+                  ) : s.kind === "info" ? (
                     <button
-                      disabled={!!s.error}
-                      className="primary"
-                      onClick={() => write("suggestions/" + s.id + "/approved")}
+                      onClick={() => write("suggestions/" + s.id + "/reviewed")}
                     >
-                      Approve change
+                      Mark as reviewed
                     </button>
                   ) : (
-                    <span className="tag amber">
-                      {s.kind === "clarify"
-                        ? "Needs clarification"
-                        : s.kind === "info"
-                          ? "Already recorded"
-                          : "Request only"}
-                    </span>
+                    <>
+                      <button
+                        onClick={() =>
+                          write("suggestions/" + s.id + "/dismissed")
+                        }
+                      >
+                        Dismiss
+                      </button>
+                      {route?.action === "select" ? (
+                        <button
+                          className="primary"
+                          aria-expanded={choosing === s.id}
+                          onClick={() =>
+                            choose(choosing === s.id ? undefined : s.id)
+                          }
+                        >
+                          Select order
+                        </button>
+                      ) : route?.action === "hours" ? (
+                        <button className="primary" onClick={() => follow(s)}>
+                          Edit shop hours
+                        </button>
+                      ) : (
+                        order && (
+                          <button
+                            className="primary"
+                            onClick={() => follow(s, order)}
+                          >
+                            {route?.action === "verify"
+                              ? "Review order"
+                              : "Edit order"}
+                          </button>
+                        )
+                      )}
+                    </>
                   )}
                 </>
               ) : (
-                <b className="capitalize">{s.status}</b>
+                <>
+                  <b className="capitalize">{reviewStatus(s)}</b>
+                  {reviewStatus(s) === "dismissed" && (
+                    <button
+                      onClick={() => write("suggestions/" + s.id + "/revisit")}
+                    >
+                      Revisit
+                    </button>
+                  )}
+                </>
               )}
             </div>
+            {active && route?.action === "select" && choosing === s.id && (
+              <div className="mt-4">
+                <p className="muted">
+                  Confirm the part with Larkmoor before choosing an order.
+                </p>
+                {data.orders
+                  .filter((o) => route.orders.includes(o.id))
+                  .map((o) => (
+                    <button
+                      key={o.id}
+                      className="mt-2 w-full flex-wrap"
+                      onClick={() => follow(s, o)}
+                    >
+                      #{o.id} · {o.name} · Due {date(o.due)}
+                    </button>
+                  ))}
+              </div>
+            )}
           </article>
         </div>
       )}
@@ -421,7 +509,10 @@ export function Machines({
           </button>
         </div>
         <div>
-          Mon–Fri · 06:00–20:00
+          {data.close[4] === 1080
+            ? "Mon–Thu · 06:00–20:00"
+            : "Mon–Fri · 06:00–20:00"}
+          {data.close[4] === 1080 && <small>Fri · 06:00–18:00</small>}
           <small>
             Overtime to 22:00 ·{" "}
             {days.filter((_, i) => data.close[i] > 1200).join(", ") || "None"}

@@ -4,8 +4,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from . import history
 from .data import END
 from .review import (
+    FOLLOW_UPS,
     Hours,
     MachineEdit,
     OrderEdit,
@@ -13,6 +15,7 @@ from .review import (
     available,
     review,
     save,
+    save_edit,
     snapshot,
     state,
 )
@@ -36,27 +39,76 @@ def invalid(request, exc):
 @app.get("/api/planning-data")
 def planning():
     with state() as db:
-        return snapshot(db)
+        d = snapshot(db)
+        versions = history.history(db)
+        base = next((v["id"] for v in versions if v["active"]), None)
+        return dict(
+            d,
+            followUps=FOLLOW_UPS,
+            versions=versions,
+            base=base,
+            stale=bool(base and history.read(db, base)[0]["inputs"] != d),
+        )
+
+
+@app.get("/api/plans/{version}")
+def saved_plan(version: int):
+    with state() as db:
+        return history.read(db, version)[0]
+
+
+@app.post("/api/plans/{version}/restore")
+def restore_plan(version: int):
+    with state() as db:
+        history.restore(db, version)
 
 
 @app.post("/api/suggestions/{sid}/{decision}")
-def decide(sid: int, decision: Literal["approved", "rejected"]):
+def decide(
+    sid: int,
+    decision: Literal["approved", "rejected", "reviewed", "dismissed", "revisit"],
+):
     with state() as db:
         review(db, sid, decision)
 
 
 @app.patch("/api/orders/{oid}")
-def order(oid: int, edit: OrderEdit):
+def order(oid: int, edit: OrderEdit, sid: int | None = None):
     with state() as db:
         if not any(o["id"] == oid for o in snapshot(db)["orders"]):
             raise ValueError("Unknown order")
-        save(
+        save_edit(
             db,
             {
                 "kind": "order",
                 "target": str(oid),
                 "value": edit.model_dump(mode="json"),
             },
+            sid,
+        )
+
+
+@app.post("/api/orders/{oid}/cancel")
+def cancel_order(oid: int, sid: int, confirmed: Literal["yes"]):
+    with state() as db:
+        if not any(o["id"] == oid for o in snapshot(db)["orders"]):
+            raise ValueError("Order is no longer active")
+        save_edit(db, {"kind": "cancel", "target": str(oid)}, sid)
+
+
+@app.post("/api/orders/{oid}/reopen")
+def reopen_order(oid: int):
+    with state() as db:
+        if not any(o["id"] == oid for o in snapshot(db).get("cancelled", [])):
+            raise ValueError("Order is not cancelled")
+        sid = next(
+            k
+            for k, route in FOLLOW_UPS.items()
+            if route["action"] == "verify" and oid in route["orders"]
+        )
+        save(
+            db,
+            {"kind": "reopen", "target": str(oid), "source": sid, "status": "pending"},
         )
 
 
@@ -75,11 +127,14 @@ def machine(line: str, edit: MachineEdit):
 
 
 @app.patch("/api/hours")
-def hours(edit: Hours):
-    if any(v not in (1200, 1320) for v in edit.close):
-        raise ValueError("Choose 20:00 or 22:00")
+def hours(edit: Hours, sid: int | None = None):
+    if any(
+        v not in (1200, 1320) and not (i == 4 and v == 1080)
+        for i, v in enumerate(edit.close)
+    ):
+        raise ValueError("Choose 20:00 or 22:00, or 18:00 on Friday")
     with state() as db:
-        save(db, {"kind": "hours", "value": edit.close})
+        save_edit(db, {"kind": "hours", "value": edit.close}, sid)
 
 
 @app.post("/api/downtime")
@@ -111,15 +166,20 @@ def clear(line: str, at: int):
 def reset():
     with state() as db:
         db.execute("DELETE FROM events")
+        db.execute("UPDATE plans SET active = 0")
 
 
 @app.post("/api/schedule/generate")
 def generate():
-    d = planning()
+    with state() as db:
+        d = snapshot(db)
+        parent = db.execute("SELECT id FROM plans WHERE active = 1").fetchone()
     s = solve(d)
     if "operations" in s:
         try:
             s["metrics"] = validate(d, s["operations"])
         except ValueError as exc:
             raise HTTPException(500, "Schedule failed validation — " + str(exc))
+        with state() as db:
+            s["id"] = history.record(db, d, s, parent[0] if parent else None)
     return s

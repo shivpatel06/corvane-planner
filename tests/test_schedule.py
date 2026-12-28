@@ -201,3 +201,14 @@ def test_trial_timeout_does_not_rule_out_all_on_time(shop, monkeypatch):
     result = solve(shop, 3)
     assert result["status"] == "optimal"
     assert validate(shop, result["operations"])["onTime"] == 1
+
+
+def test_early_friday_close(shop):
+    shop["close"][4] = 1080
+    # One minute short of a 196-minute route.
+    shop["orders"][0].update(ready=4 * 1440 + 1080 - 195, priority="MUST", deadline=END)
+    assert solve(shop, 2)["status"] == "infeasible"
+    shop["orders"][0]["ready"] -= 1
+    result = solve(shop, 2)
+    assert validate(shop, result["operations"])["completed"] == 1
+    assert result["operations"][-1]["end"] == 4 * 1440 + 1080

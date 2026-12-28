@@ -241,3 +241,72 @@
     font-size: 13px;
   }
 }
+
+.history {
+  min-width: 0;
+  padding: 16px 22px;
+  margin-bottom: 16px;
+}
+.history label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 600;
+  min-width: 0;
+}
+.history select {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  max-width: 100%;
+  font-weight: 400;
+  background: white;
+}
+.history h3 {
+  margin: 16px 0 10px;
+  font-size: 17px;
+  letter-spacing: 0;
+}
+.deltaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  background: #eef2f8;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  padding: 14px;
+}
+.deltaGrid small {
+  font-size: 13px;
+}
+.deltaGrid > div {
+  align-self: end;
+}
+.deltaGrid strong {
+  font-size: 14px;
+  margin-left: 3px;
+}
+.gain {
+  color: #166534;
+}
+.loss {
+  color: #9a3412;
+}
+.diffs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.diffs summary::before {
+  content: "▸";
+}
+.diffs details[open] summary::before {
+  content: "▾";
+}
+.diffs p {
+  margin-top: 5px;
+}

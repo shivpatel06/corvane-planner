@@ -552,3 +552,17 @@ footer {
     width: 94%;
   }
 }
+button.cancelOrder {
+  background: #a42718;
+  border-color: #a42718;
+  color: white;
+}
+@media (max-width: 1050px) {
+  .actions.followActions {
+    margin: 12px 0 0;
+    flex-wrap: wrap;
+  }
+  footer {
+    flex-wrap: wrap;
+  }
+}

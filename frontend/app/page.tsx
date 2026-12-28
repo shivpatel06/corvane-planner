@@ -7,24 +7,88 @@ import {
   SlidersHorizontal,
   LoaderCircle,
 } from "lucide-react";
-import { api, Data, Order, Plan, Write, actionable } from "./model";
+import {
+  api,
+  Suggestion,
+  Workspace,
+  Order,
+  SavedPlan,
+  Write,
+  actionable,
+} from "./model";
 import { Orders, Machines, Inbox } from "./review";
 import { Drawer } from "./drawer";
+import { PlanHistory } from "./history";
 import { Schedule } from "./schedule";
 
+function GenerationStatus() {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const timer = window.setInterval(() => {
+      setElapsed(Math.floor((performance.now() - start) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="row mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
+      <div role="status">
+        <b>Finding a schedule that gets the most orders ready on time</b>
+        <p className="muted">
+          {elapsed < 30
+            ? "The planner searches for up to 30 seconds, then checks the schedule."
+            : "Still waiting for the planner to return a result."}
+        </p>
+      </div>
+      <span role="timer" className="tabular-nums">
+        {elapsed}s elapsed
+      </span>
+    </div>
+  );
+}
+
 export default function Page() {
-  const [data, setData] = useState<Data>();
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [results, showResults] = useState(false);
-  const [stale, setStale] = useState(false);
+  const [data, setData] = useState<Workspace>();
+  const [plan, setPlan] = useState<SavedPlan | null>(null);
+  const [before, setBefore] = useState<SavedPlan | null>(null);
+
   const [machines, tab] = useState(false);
   const [source, pickSource] = useState<number>();
   const [open, expand] = useState(true);
   const [error, fail] = useState("");
   const [busy, working] = useState("");
   const [view, drawer] = useState("");
+  const [request, setRequest] = useState<Suggestion>();
   const [order, select] = useState<Order>();
-  const load = () => api("planning-data").then(setData);
+  const load = async () => {
+    const workspace: Workspace = await api("planning-data");
+    setData(workspace);
+    return workspace;
+  };
+  const showVersion = async (id: number, workspace: Workspace) => {
+    const parent = workspace.versions.find((v) => v.id === id)?.parent;
+    const [saved, previous] = await Promise.all([
+      api("plans/" + id),
+      parent ? api("plans/" + parent) : null,
+    ]);
+    setPlan(saved);
+    setBefore(previous);
+    window.scrollTo(0, 0);
+  };
+  const browse = async (id: number, comparison = false) => {
+    if (!data || busy) return;
+    working("Loading");
+    fail("");
+    try {
+      if (comparison) setBefore(id ? await api("plans/" + id) : null);
+      else await showVersion(id, data);
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      working("");
+    }
+  };
   useEffect(() => {
     load().catch(() =>
       fail(
@@ -33,6 +97,7 @@ export default function Page() {
     );
   }, []);
   const close = () => {
+    setRequest(undefined);
     drawer("");
     select(undefined);
     fail("");
@@ -43,17 +108,15 @@ export default function Page() {
     fail("");
     try {
       await api(url, body, method);
-      await load();
-      pickSource(undefined);
+      const workspace = await load();
+      if (!url.endsWith("/revisit")) pickSource(undefined);
       close();
-      showResults(false);
-      if (url === "reset") {
-        setPlan(null);
-        setStale(false);
+      setPlan(null);
+      setBefore(null);
+      if (url === "reset" || url.endsWith("/restore")) {
         expand(true);
         tab(false);
-      } else if (plan) {
-        setStale(true);
+        if (workspace.base) await showVersion(workspace.base, workspace);
       }
     } catch (e) {
       fail(String(e));
@@ -74,10 +137,7 @@ export default function Page() {
         );
         return;
       }
-      setPlan(p);
-      showResults(true);
-      setStale(false);
-      window.scrollTo(0, 0);
+      await showVersion(p.id, await load());
     } catch (e) {
       fail(String(e));
     } finally {
@@ -85,11 +145,13 @@ export default function Page() {
     }
   };
   if (!data) return <main>{error || "Loading the order book…"}</main>;
-  const schedule = results && plan;
-  const unresolved = data.suggestions.filter(
+  const schedule = plan;
+  const displayed = plan?.inputs ?? data;
+  const historical = plan && (data.stale || plan.id !== data.base);
+  const unresolved = displayed.suggestions.filter(
     (s) => s.kind === "clarify" && s.status === "pending",
   );
-  const pending = data.suggestions.filter(
+  const pending = displayed.suggestions.filter(
     (s) => s.status === "pending" && actionable(s),
   );
   return (
@@ -109,8 +171,13 @@ export default function Page() {
             <ChevronDown />
           </summary>
           <button
+            disabled={!!busy}
             onClick={() => {
-              if (confirm("Reset all local decisions and edits?"))
+              if (
+                confirm(
+                  "Reset current decisions and edits? Saved versions will remain in plan history.",
+                )
+              )
                 write("reset");
             }}
             className="absolute right-0 top-full z-20 shadow-md"
@@ -125,20 +192,21 @@ export default function Page() {
             <h1>{schedule ? "Production schedule" : "Weekly review"}</h1>
             <p className="flex gap-3 items-center flex-wrap">
               <CalendarDays /> Jan 11 – 15, 2027 <span>·</span>{" "}
-              {data.orders.length} open orders <span>·</span>{" "}
+              {displayed.orders.length} open orders <span>·</span>{" "}
               {Object.keys(data.machines).length} production lines
             </p>
           </div>
           {schedule ? (
-            <button className="primary" onClick={() => showResults(false)}>
+            <button
+              className="primary"
+              disabled={!!busy}
+              onClick={() => setPlan(null)}
+            >
               <SlidersHorizontal />
-              Edit inputs & replan
+              {historical ? "Back to weekly review" : "Edit inputs & replan"}
             </button>
           ) : (
             <div className="flex gap-3 flex-wrap">
-              {plan && !stale && (
-                <button onClick={() => showResults(true)}>View schedule</button>
-              )}
               <button disabled={!!busy} className="primary" onClick={generate}>
                 {busy === "Generating" ? (
                   <>
@@ -159,10 +227,36 @@ export default function Page() {
             {error}
           </p>
         )}
-        {stale && (
-          <p className="alert">
-            Inputs changed. Generate a new schedule to update the results.
-          </p>
+        {busy === "Generating" ? (
+          <GenerationStatus />
+        ) : (
+          !plan &&
+          data.stale && (
+            <p className="alert">
+              Inputs changed. Generate a new schedule to update the results.
+            </p>
+          )
+        )}
+        {data.versions.length > 0 && (
+          <PlanHistory
+            data={data}
+            plan={plan}
+            before={before}
+            choose={(id) => browse(id)}
+            compare={(id) => browse(id, true)}
+            busy={!!busy}
+            restore={() => {
+              if (
+                plan &&
+                confirm(
+                  "Restore V" +
+                    plan.id +
+                    " including its inputs and inbox decisions? This replaces current edits, including any unscheduled changes. All saved versions will remain.",
+                )
+              )
+                write("plans/" + plan.id + "/restore");
+            }}
+          />
         )}
         {schedule ? (
           <>
@@ -180,9 +274,11 @@ export default function Page() {
               </p>
             )}
             <Schedule
-              data={data}
+              key={schedule.id}
+              data={displayed}
               plan={schedule}
               inspect={(o) => {
+                if (busy) return;
                 select(o);
                 drawer("detail");
               }}
@@ -191,6 +287,11 @@ export default function Page() {
         ) : (
           <fieldset disabled={!!busy}>
             <Inbox
+              follow={(s, o) => {
+                setRequest(s);
+                select(o);
+                drawer(o ? "order" : "hours");
+              }}
               id={source}
               select={pickSource}
               data={data}
@@ -198,6 +299,19 @@ export default function Page() {
               toggle={() => expand(!open)}
               write={write}
             />
+            {data.cancelled?.map((o) => (
+              <div key={o.id} className="row panel pad mt-3">
+                <span>
+                  <b>
+                    #{o.id} · {o.customer}
+                  </b>{" "}
+                  · Cancelled · {o.parts} parts excluded
+                </span>
+                <button onClick={() => write("orders/" + o.id + "/reopen")}>
+                  Reopen order
+                </button>
+              </div>
+            ))}
             <nav>
               {[
                 "Orders (" + data.orders.length + ")",
@@ -238,17 +352,23 @@ export default function Page() {
         )}
         {view && (
           <Drawer
+            request={request}
+            route={request ? data.followUps[request.id] : undefined}
             key={view}
-            data={data}
+            data={displayed}
             plan={plan}
             view={view}
             order={order}
             close={close}
-            edit={() => {
-              showResults(false);
-              tab(false);
-              drawer("order");
-            }}
+            edit={
+              historical
+                ? undefined
+                : () => {
+                    setPlan(null);
+                    tab(false);
+                    drawer("order");
+                  }
+            }
             write={write}
             busy={!!busy}
             error={error}

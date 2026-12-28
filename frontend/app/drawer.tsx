@@ -2,6 +2,10 @@ import { useEffect, useRef } from "react";
 import { X, LockKeyhole, Info } from "lucide-react";
 import {
   Data,
+  FollowUp,
+  Suggestion,
+  date,
+  quantity,
   Order,
   Plan,
   Write,
@@ -15,6 +19,8 @@ import { Detail } from "./schedule";
 
 export function Drawer({
   data,
+  request,
+  route,
   plan,
   view,
   order,
@@ -25,11 +31,13 @@ export function Drawer({
   error,
 }: {
   data: Data;
+  request?: Suggestion;
+  route?: FollowUp;
   plan: Plan | null;
   view: string;
   order?: Order;
   close: () => void;
-  edit: () => void;
+  edit?: () => void;
   write: Write;
   busy: boolean;
   error: string;
@@ -43,20 +51,24 @@ export function Drawer({
   const m = data.machines[view];
   const ban = data.bans.find((a) => a.line === view);
   const detail = view === "detail";
-  const title = detail
-    ? "Order #" + order?.id
-    : order
-      ? "Edit order #" + order.id
-      : m
-        ? m.line + " " + m.name
-        : view === "hours"
-          ? "Shop hours"
-          : "Manage downtime";
+  const query = request ? "?sid=" + request.id : "";
+  const verifying = route?.action === "verify";
+  const title = verifying
+    ? "Review order #" + order?.id
+    : detail
+      ? "Order #" + order?.id
+      : order
+        ? "Edit order #" + order.id
+        : m
+          ? m.line + " " + m.name
+          : view === "hours"
+            ? "Shop hours"
+            : "Manage downtime";
   const submit = (f: FormData) => {
     const num = (key: string) => Number(f.get(key));
     if (order)
       return write(
-        "orders/" + order.id,
+        "orders/" + order.id + query,
         { ...Object.fromEntries(f), qty: num("qty") },
         "PATCH",
       );
@@ -72,7 +84,11 @@ export function Drawer({
         "PATCH",
       );
     if (view === "hours")
-      return write("hours", { close: days.map((x) => num(x)) }, "PATCH");
+      return write(
+        "hours" + query,
+        { close: days.map((x) => num(x)) },
+        "PATCH",
+      );
     const minute = (k: string) => {
       const [h, t] = String(f.get(k)).split(":").map(Number);
       return num("day") * 1440 + h * 60 + t;
@@ -98,7 +114,7 @@ export function Drawer({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!detail) submit(new FormData(e.currentTarget));
+          if (!detail && !verifying) submit(new FormData(e.currentTarget));
         }}
       >
         <div className="row pad">
@@ -114,7 +130,41 @@ export function Drawer({
           </button>
         </div>
         <div className="drawerBody">
-          {detail && plan && order ? (
+          {request && (
+            <section className="alert">
+              <b>{request.title}</b>
+              <p>{request.summary}</p>
+              {route && "due" in route && order && (
+                <p className="mt-2">
+                  Current due date · {date(order.due)}
+                  <br />
+                  Requested · {date(route.due)}. Save to update this plan.
+                </p>
+              )}
+              {route?.action === "hours" && (
+                <p className="mt-2">
+                  Saving sets a firm closing time for all lines. Compare the new
+                  schedule before committing to an early finish.
+                </p>
+              )}
+            </section>
+          )}
+          {verifying && order ? (
+            <>
+              <h3>{order.customer}</h3>
+              <p>
+                {order.name} · {quantity(order)}
+              </p>
+              <p>
+                Due {date(order.due)} · {priority[order.priority]}
+              </p>
+              <p className="mt-4">
+                Keep this order open unless the customer has confirmed
+                cancellation. Cancelling excludes its {order.parts} parts from
+                the next schedule.
+              </p>
+            </>
+          ) : detail && plan && order ? (
             <Detail data={data} plan={plan} order={order} />
           ) : order ? (
             <>
@@ -151,7 +201,7 @@ export function Drawer({
                   name="due"
                   type="date"
                   required
-                  defaultValue={order.due}
+                  defaultValue={route && "due" in route ? route.due : order.due}
                 />
               </label>
               <label>
@@ -286,7 +336,17 @@ export function Drawer({
               {days.map((x, i) => (
                 <label key={x}>
                   {day(i)}
-                  <select name={x} defaultValue={data.close[i]}>
+                  <select
+                    name={x}
+                    defaultValue={
+                      route?.action === "hours" && route.day === i
+                        ? route.close
+                        : data.close[i]
+                    }
+                  >
+                    {i === 4 && (
+                      <option value="1080">18:00 · Early finish</option>
+                    )}
                     <option value="1200">20:00 · No overtime</option>
                     <option value="1320">22:00 · Overtime allowed</option>
                   </select>
@@ -370,12 +430,36 @@ export function Drawer({
         )}
         <footer>
           <button type="button" onClick={close} disabled={busy}>
-            {detail ? "Close" : "Cancel"}
+            {verifying ? "Keep open" : detail ? "Close" : "Cancel"}
           </button>
-          {detail ? (
-            <button type="button" className="primary" onClick={edit}>
-              Edit in weekly review
+          {verifying && order && request ? (
+            <button
+              type="button"
+              className="cancelOrder"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  confirm(
+                    "Has " +
+                      order.customer +
+                      " confirmed cancellation of #" +
+                      order.id +
+                      "? This removes it from active demand until reopened.",
+                  )
+                )
+                  write(
+                    "orders/" + order.id + "/cancel" + query + "&confirmed=yes",
+                  );
+              }}
+            >
+              Confirm cancellation
             </button>
+          ) : detail ? (
+            edit && (
+              <button type="button" className="primary" onClick={edit}>
+                Edit in weekly review
+              </button>
+            )
           ) : (
             <button disabled={busy} className="primary">
               {view === "downtime" ? "Add downtime" : "Save changes"}

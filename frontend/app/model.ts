@@ -50,6 +50,7 @@ export type Block = {
   reason: string;
 };
 export type Data = {
+  cancelled?: Order[];
   orders: Order[];
   machines: Record<string, Machine>;
   total: number;
@@ -136,3 +137,20 @@ export const api = async (path: string, body?: unknown, method = "GET") => {
     );
   return data;
 };
+
+export type Version = { id: number; created: string; parent: number | null };
+export type FollowUp =
+  | { action: "edit" | "select"; orders: number[]; due: string }
+  | { action: "verify"; orders: number[] }
+  | { action: "hours"; day: number; close: number };
+export type Workspace = Data & {
+  followUps: Record<number, FollowUp>;
+  versions: Version[];
+  base: number | null;
+  stale: boolean;
+};
+export type SavedPlan = Plan & { id: number; inputs: Data };
+
+// Preserve stored versions while displaying legacy dismissals accurately.
+export const reviewStatus = (s: Suggestion) =>
+  !actionable(s) && s.status === "rejected" ? "dismissed" : s.status;
