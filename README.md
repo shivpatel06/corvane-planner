@@ -24,7 +24,12 @@ npm run dev
 
 Open `http://localhost:3000` in your browser. Try approving the quantity change for order #4116. Total demand should increase from 2,549 to 2,584 parts. Select **Generate schedule**, then click a timeline block to follow the order through prep, coating, and inspection.
 
-Use **Tessa Moreno → Reset local plan** to clear edits and review decisions.
+## Plan history
+
+Each time you generate a schedule, the planner saves a version locally. Use **Plan history** to view past schedules and **Compare with** to see what changed.
+
+- **Restore** replaces your current inputs and inbox decisions with those from a saved version.
+- **Tessa Moreno → Reset local plan** clears your edits and inbox decisions. Saved versions remain available.
 
 ## How it works
 
