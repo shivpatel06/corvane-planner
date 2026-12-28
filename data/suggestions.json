@@ -1,0 +1,139 @@
+{
+  "origin": "Manually reviewed inbox",
+  "items": [
+    {
+      "sources": [
+        9136
+      ],
+      "title": "Quantity change · #4116",
+      "summary": "Sales signed the revised PO. The date and price stay the same.",
+      "kind": "quantity",
+      "target": "4116",
+      "old": "100",
+      "new": "135"
+    },
+    {
+      "sources": [
+        9129,
+        9137
+      ],
+      "title": "Stainless castings delayed",
+      "summary": "The carrier confirmed a missed connection. Affects #4113 and #4152. Stainless sheet is unaffected.",
+      "kind": "stock",
+      "target": "stainless castings",
+      "old": "2027-01-11 14:00",
+      "new": "2027-01-13 10:00"
+    },
+    {
+      "sources": [
+        9132,
+        9147
+      ],
+      "title": "Big Tank maintenance",
+      "summary": "The seal arrives Tuesday night. Wednesday replaces the original Tuesday request.",
+      "kind": "outage",
+      "target": "P1",
+      "old": "Available",
+      "new": "2027-01-13 06:00/2027-01-13 14:00"
+    },
+    {
+      "sources": [
+        9133
+      ],
+      "title": "Booth Two · steel hold",
+      "summary": "Quality expects results Thursday at noon. Only steel is blocked until separate sign-off. Stainless can run. The message also reports a clean booth.",
+      "kind": "ban",
+      "target": "B2",
+      "old": "Allowed",
+      "new": "steel"
+    },
+    {
+      "sources": [
+        9138
+      ],
+      "title": "Overtime · Mon and Tue",
+      "summary": "The first approved overtime evening is Wednesday. All lines must stop at 20:00 on Monday and Tuesday.",
+      "kind": "hours",
+      "target": "0,1",
+      "old": "1320",
+      "new": "1200"
+    },
+    {
+      "sources": [
+        9144
+      ],
+      "title": "Thursday coating staffing",
+      "summary": "From 14:00 through close, any two booths can run together. Prep and inspection are unaffected.",
+      "kind": "staff",
+      "target": "2027-01-14 14:00/2027-01-14 22:00",
+      "old": "3",
+      "new": "2"
+    },
+    {
+      "sources": [
+        9141
+      ],
+      "title": "Larkmoor · which latch?",
+      "summary": "Confirm whether the customer means the latch sleeve or housing before editing the due date.",
+      "kind": "clarify",
+      "target": "Larkmoor",
+      "old": "#4131 or #4143",
+      "new": "Thu, Jan 14"
+    },
+    {
+      "sources": [
+        9143
+      ],
+      "title": "Halvard request · #4110",
+      "summary": "Sales has made no promise. To test the request, edit the order and regenerate.",
+      "kind": "request",
+      "target": "4110",
+      "old": "Thu, Jan 14",
+      "new": "Tue, Jan 12"
+    },
+    {
+      "sources": [
+        9140
+      ],
+      "title": "Merrow · verify cancellation",
+      "summary": "A driver heard a rumour about the engine mount pins. Verify with Merrow before changing #4137.",
+      "kind": "clarify",
+      "target": "4137",
+      "old": "Open",
+      "new": "Unconfirmed"
+    },
+    {
+      "sources": [
+        9134
+      ],
+      "title": "Friday early finish",
+      "summary": "A team preference only if it costs no late orders or extra hours elsewhere.",
+      "kind": "request",
+      "target": "Friday",
+      "old": "Regular hours",
+      "new": "Finish by 18:00"
+    },
+    {
+      "sources": [
+        9117
+      ],
+      "title": "Masked parts",
+      "summary": "Tuesday delivery is already in the stock table.",
+      "kind": "info",
+      "target": "masked parts",
+      "old": "Tue, 08:00",
+      "new": "No change"
+    },
+    {
+      "sources": [
+        9120
+      ],
+      "title": "Cobalt · order check",
+      "summary": "The cancellation is recorded. Keep #4122 for Tuesday.",
+      "kind": "info",
+      "target": "4122",
+      "old": "#4099 cancelled",
+      "new": "#4122 open"
+    }
+  ]
+}
