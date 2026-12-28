@@ -1,0 +1,243 @@
+.production {
+  --rule: #d7dce6;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.prodMetrics {
+  display: grid;
+  grid-template-columns: 1.25fr 1.25fr 0.85fr 1fr;
+  padding: 18px 0;
+}
+.prodMetrics > div {
+  padding: 0 clamp(12px, 2vw, 32px);
+  font-weight: 650;
+}
+.prodMetrics > div + div {
+  border-left: 1px solid var(--rule);
+}
+.prodMetrics b {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: clamp(24px, 2.2vw, 36px);
+  line-height: 1.2;
+  margin-top: 6px;
+}
+.prodMetrics .hit {
+  background: #c7f7d4;
+  color: #154922;
+}
+.prodMetrics b small,
+.prodMetrics a {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.prodMetrics a {
+  color: #0543cb;
+}
+.prodLegend,
+.prodLegend span,
+.prodToggle,
+.prodScale,
+.prodStep {
+  display: flex;
+  align-items: center;
+}
+.prodLegend {
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 14px;
+}
+.prodLegend i,
+.prodStep i {
+  display: inline-block;
+  width: 24px;
+  height: 18px;
+  border-radius: 4px;
+  margin-right: 7px;
+  flex-shrink: 0;
+}
+.prodToggle button {
+  border-radius: 0;
+  padding: 7px 19px;
+  margin: 0;
+}
+.prodToggle button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.prodToggle button:nth-child(2) {
+  border-radius: 0 6px 6px 0;
+}
+.prodToggle button[aria-pressed="true"] {
+  color: white;
+  background: #0644d5;
+  border-color: #0644d5;
+}
+.production select {
+  width: auto;
+  padding: 7px 12px;
+  border: 1px solid #bec5d1;
+  border-radius: 6px;
+  max-width: 100%;
+}
+.prodToggle select {
+  margin-left: 8px;
+}
+.prodScroll {
+  overflow-x: auto;
+}
+.prodGrid {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 950px;
+  font-size: 15px;
+  border-collapse: collapse;
+}
+.prodGrid :is(th, td) {
+  border: 1px solid var(--rule);
+  text-align: center;
+  height: 42px;
+  padding: 0;
+  vertical-align: middle;
+}
+.prodGrid th:first-child {
+  text-align: left;
+  width: 172px;
+  padding-left: 17px;
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  border-left: 0;
+  background: #fff;
+  box-shadow: 1px 0 var(--rule);
+}
+.prodGrid thead th,
+.prodGrid thead th:first-child {
+  background: #f6f8fc;
+}
+.prodGrid .prodCell {
+  position: relative;
+  height: 42px;
+  isolation: isolate;
+}
+.prodGrid.daily .prodCell {
+  background: repeating-linear-gradient(
+    90deg,
+    #dfe3ec 0 1px,
+    transparent 1px 12.5%
+  );
+}
+.prodScale {
+  justify-content: space-between;
+  font-size: 13px;
+  padding-inline: 4px;
+}
+.prodCell > * {
+  position: absolute;
+  inset-block: 8px;
+  padding: 0;
+  height: auto;
+  min-height: 0;
+  min-width: 1px;
+  margin: 0;
+  border: none;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 0.5px white;
+  display: grid;
+  place-items: center;
+  color: #10162a;
+}
+.prodCell .prodClosed {
+  inset-block: 0;
+  background: #e9edf3;
+  border-radius: 0;
+}
+.prodGrid .prodCell button.marked,
+.prodGrid .prodCell button:hover {
+  outline: 2px solid #bd6900;
+  outline-offset: -1px;
+  z-index: 1;
+}
+.prodGrid .prodCell button:focus-visible {
+  outline: 3px solid #0644d5;
+  z-index: 2;
+}
+.prodException {
+  border-left: 5px solid #bd6900;
+  margin-bottom: 12px;
+  align-items: flex-start;
+}
+.prodException > svg {
+  color: #a85a00;
+}
+.prodException p,
+.prodException small,
+.prodDetail p {
+  margin-top: 5px;
+}
+.prodException b {
+  display: block;
+  margin-top: 6px;
+}
+.prodProof {
+  font-size: 14px;
+  color: #46516a;
+  padding-bottom: 24px;
+}
+.prodProof summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.prodDetail section {
+  padding: 18px 0;
+  border-bottom: 1px solid #d7dce6;
+}
+.prodDetail section:first-child {
+  padding-top: 0;
+}
+.prodDetail .prodRisk {
+  color: #6c3700;
+  background: #fff2df;
+  border: 1px solid #f5c78c;
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 15px;
+}
+.prodStep {
+  padding: 12px 0 0;
+  gap: 8px;
+  align-items: flex-start;
+}
+.prodStep i {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border-radius: 50%;
+}
+.prodStep small {
+  display: block;
+}
+@media (max-width: 850px) {
+  .prodMetrics {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 16px;
+  }
+  .prodMetrics b {
+    gap: 5px;
+  }
+  .prodMetrics > div:nth-child(3) {
+    border-left: none;
+  }
+  .prodGrid th:first-child {
+    width: 135px;
+    padding-left: 6px;
+    font-size: 13px;
+  }
+}
