@@ -146,70 +146,106 @@ def build(d):
     return m, output, [sum(g) for g in goals]
 
 
-def solve(d, seconds=10):
+def search(model, seconds):
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = seconds
+    solver.parameters.num_search_workers = 8
+    status = solver.solve(model)
+    if status == cp_model.MODEL_INVALID:
+        raise ValueError(model.validate())
+    return solver, status
+
+
+def hint(model, solver):
+    model.clear_hints()
+    for k in range(len(model.proto.variables)):
+        v = model.get_int_var_from_proto_index(k)
+        model.add_hint(v, solver.value(v))
+
+
+def solve(d, seconds=30):
     model, output, goals = build(d)
     deadline = monotonic() + seconds
     best = None
     proved = []
-    for i, goal in enumerate(goals):
+
+    # Try the theoretical maximum first. A failed attempt must leave optional
+    # orders optional, so the extra constraints live on a copy.
+    if seconds > 0:
+        trial = model.clone()
+        count = len(d["orders"])
+        trial.add(goals[0] == count)
+        trial.add(goals[3] == 0)
+        # Cap the trial at 7.5 seconds and reserve at least half for fallback.
+        solver, status = search(trial, min(7.5, seconds / 2))
+        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            # All orders on time implies all parts, all Rush orders and zero
+            # tardiness. Only overtime can still improve.
+            model = trial
+            best = solver
+            proved = list(GOALS[:4])
+            hint(model, solver)
+        elif status == cp_model.INFEASIBLE:
+            model.add(goals[0] <= count - 1)
+
+    for i in range(len(proved), len(goals)):
         remaining = deadline - monotonic()
         if remaining <= 0:
             break
+        goal = goals[i]
         if i < 3:
             model.maximize(goal)
         else:
             model.minimize(goal)
-        solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = remaining
-        solver.parameters.num_search_workers = 8
-        status = solver.solve(model)
-        if status == cp_model.MODEL_INVALID:
-            raise ValueError(model.validate())
+        solver, status = search(model, remaining)
         if status == cp_model.INFEASIBLE:
             if best is not None:
                 raise ValueError("Lost incumbent")
             return {"status": "infeasible", "proved": []}
         if status == cp_model.UNKNOWN:
             break
-        best = []
-        for use, line, oid, stage, a, b in output:
-            if not solver.value(use):
-                continue
-            start = solver.value(a)
-            if stage == "coat":
-                setup = d["machines"][line]["setup"]
-                if setup:
-                    best.append(
-                        {
-                            "line": line,
-                            "id": oid,
-                            "stage": "setup",
-                            "start": start,
-                            "end": start + setup,
-                        }
-                    )
-                start += setup
-            best.append(
-                {
-                    "line": line,
-                    "id": oid,
-                    "stage": stage,
-                    "start": start,
-                    "end": solver.value(b),
-                }
-            )
+        best = solver
         if status != cp_model.OPTIMAL:
             break
         proved.append(GOALS[i])
         model.add(goal == solver.value(goal))
-        model.clear_hints()
-        for k in range(len(model.proto.variables)):
-            v = model.get_int_var_from_proto_index(k)
-            model.add_hint(v, solver.value(v))
+        hint(model, solver)
+
     if best is None:
         return {"status": "timeout", "proved": []}
     return {
-        "status": "optimal" if len(proved) == 5 else "feasible",
+        "status": "optimal" if len(proved) == len(GOALS) else "feasible",
         "proved": proved,
-        "operations": sorted(best, key=lambda a: a["start"]),
+        "operations": operations(d, output, best),
     }
+
+
+def operations(d, output, solver):
+    result = []
+    for use, line, oid, stage, a, b in output:
+        if not solver.value(use):
+            continue
+        start = solver.value(a)
+        if stage == "coat":
+            setup = d["machines"][line]["setup"]
+            if setup:
+                result.append(
+                    {
+                        "line": line,
+                        "id": oid,
+                        "stage": "setup",
+                        "start": start,
+                        "end": start + setup,
+                    }
+                )
+            start += setup
+        result.append(
+            {
+                "line": line,
+                "id": oid,
+                "stage": stage,
+                "start": start,
+                "end": solver.value(b),
+            }
+        )
+    return sorted(result, key=lambda a: a["start"])

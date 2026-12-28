@@ -116,7 +116,7 @@ def reset():
 @app.post("/api/schedule/generate")
 def generate():
     d = planning()
-    s = solve(d, 15)
+    s = solve(d)
     if "operations" in s:
         try:
             s["metrics"] = validate(d, s["operations"])

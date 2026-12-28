@@ -304,7 +304,7 @@ export function Schedule({
             ? "Proven in order — " + plan.proved.join(", ") + ". "
             : ""}
           {plan.status !== "optimal" &&
-            "Search ended before proving the full ranking."}
+            "Valid schedule found. Further optimization may improve results."}
         </p>
         <p>
           {m.rush} Rush orders on time · {m.tardiness} minutes late across

@@ -165,3 +165,39 @@ def test_tardiness_then_overtime(shop):
     assert metrics["tardiness"] == 106
     assert metrics["overtime"] == 106
     assert metrics["late"] == [4122]
+
+
+def test_all_on_time_kept_when_overtime_search_times_out(shop, monkeypatch):
+    from backend import solver
+
+    original = solver.search
+    budgets = []
+
+    def stop_after_trial(model, seconds):
+        budgets.append(seconds)
+        if len(budgets) == 1:
+            return original(model, seconds)
+        return None, solver.cp_model.UNKNOWN
+
+    monkeypatch.setattr(solver, "search", stop_after_trial)
+    result = solve(shop)
+    assert len(budgets) == 2 and budgets[0] == 7.5
+    assert 22 < budgets[1] <= 30
+    assert result["status"] == "feasible"
+    assert result["proved"] == list(solver.GOALS[:4])
+    assert validate(shop, result["operations"])["onTime"] == 1
+
+
+def test_trial_timeout_does_not_rule_out_all_on_time(shop, monkeypatch):
+    from backend import solver
+
+    original = solver.search
+
+    def skip_trial(model, seconds):
+        monkeypatch.setattr(solver, "search", original)
+        return None, solver.cp_model.UNKNOWN
+
+    monkeypatch.setattr(solver, "search", skip_trial)
+    result = solve(shop, 3)
+    assert result["status"] == "optimal"
+    assert validate(shop, result["operations"])["onTime"] == 1
